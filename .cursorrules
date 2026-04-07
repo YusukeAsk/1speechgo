@@ -1,0 +1,105 @@
+# 朝礼スピーチGO — Cursor プロジェクトルール
+
+## プロジェクト概要
+
+日本のビジネスパーソン向け朝礼スピーチ支援Webアプリ。
+毎朝バッチでビジネス系ニュースを3件収集し、AIが3種のスピーチフレームワークに沿ったスピーチ文を生成・提供する。
+
+## 設計ドキュメント（必ず参照すること）
+
+| ファイル | 内容 |
+|---------|------|
+| `requirements.md` | 機能要件・プラン仕様・DB設計・開発フェーズ |
+| `planning.md` | アプリ企画・ターゲット・技術スタック概要 |
+| `er_diagram.html` | テーブル関係図（ブラウザで開いて確認） |
+| `db_design.xlsx` | テーブル設計詳細・RLSポリシー・インデックス一覧 |
+
+## 技術スタック（確定）
+
+- **フロントエンド**: Next.js 14（App Router）
+- **スタイリング**: Tailwind CSS + shadcn/ui
+- **DB / 認証**: Supabase（PostgreSQL + Supabase Auth）
+- **AI生成**: Anthropic Claude API（claude-sonnet-4-5 以上を使用）
+- **決済**: Stripe（Subscription API + Coupon API）
+- **メール**: Resend
+- **デプロイ**: Vercel
+
+## DB テーブル構成
+
+```
+auth.users          ← Supabase Auth 管理（直接操作不可）
+  ├── user_profiles (1:1)  user_id FK
+  ├── subscriptions (1:1)  user_id FK
+  └── referrals     (1:N)  referrer_id / referred_id FK
+
+articles            ← ユーザーとの直接FK無し（RLS + is_free で制御）
+```
+
+## コーディング規約
+
+- TypeScript を使用（`any` 型は禁止、型定義を必ず書く）
+- `src/` ディレクトリ構成を使用（`src/app/`, `src/lib/`, `src/types/` など）
+- Supabase クライアントは `src/lib/supabase/` に集約する
+  - `client.ts` → ブラウザ用（`createBrowserClient`）
+  - `server.ts` → Server Component / Route Handler 用（`createServerClient`）
+- 環境変数は `.env.local` に記述。コードにハードコードしない
+- APIルート（Route Handler）は `src/app/api/` に配置
+- Server Actions は `src/app/actions/` に配置
+- 型定義ファイルは `src/types/` にまとめる
+
+## 重要な設計決定事項
+
+### プラン管理
+- プランの判定は `subscriptions.plan` と `subscriptions.status` の **両方** を確認する
+- `plan = 'pro_monthly'` でも `status = 'past_due'` なら有料機能を制限する
+- Stripe Webhook での更新は `service_role` で行う
+
+### 記事アクセス制御
+- `articles.is_free = true` → 未ログインでも閲覧可
+- `articles.is_free = false` + ログイン済み → 閲覧可
+- 1日3件のうち1件だけ `is_free = true` にする
+
+### 無料ユーザーのスピーチ表示
+- 3フレーム分（`speech_f1`, `speech_f2`, `speech_f3`）すべてを **読み物として** 表示する
+- タブ切り替えUIは有料ユーザーのみ
+- 「自分ごと化」パートは個人データなしの汎用的な仮の状況設定で生成する
+
+### パーソナライズ
+- バッチでは **汎用版スピーチのみ** DB保存する（`speech_f1`〜`speech_f3`）
+- ユーザーがフレームを選んでリクエストした時点でリアルタイムにClaude APIを呼び出す
+- プロンプトに `user_profiles` の全フィールドを組み込む
+- `age` フィールドは整数（年代区分ではなく実年齢。例: 42）
+
+### 友達紹介
+- `user_profiles.referral_code` が招待コード（8文字英数字・自動生成）
+- 被紹介者が有料登録 → referrer に Stripe coupon（100%オフ・12ヶ月）を適用
+- 被紹介者には `trial_period_days: 365` を Checkout 時に付与
+
+## 環境変数（必要なもの）
+
+```
+NEXT_PUBLIC_SUPABASE_URL=
+NEXT_PUBLIC_SUPABASE_ANON_KEY=
+SUPABASE_SERVICE_ROLE_KEY=
+ANTHROPIC_API_KEY=
+STRIPE_SECRET_KEY=
+STRIPE_WEBHOOK_SECRET=
+NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=
+RESEND_API_KEY=
+```
+
+## 実装の優先順位（現在: Phase 1）
+
+1. Supabase DB セットアップ（テーブル・RLS・インデックス）
+2. Next.js プロジェクト初期化
+3. Supabase Auth 認証（ログイン・登録・セッション管理）
+4. 記事一覧・詳細画面（静的データで動作確認）
+5. バッチ処理（Edge Functions）
+6. 無料/有料の表示切り替えロジック
+
+## やってはいけないこと
+
+- `auth.users` テーブルを直接 CREATE / ALTER / DROP しない
+- RLS を無効にした状態でリリースしない
+- Stripe の secret key をフロントエンドに露出させない
+- `supabase.rpc` で生の SQL をユーザー入力から組み立てない（SQLインジェクション）

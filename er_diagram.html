@@ -1,0 +1,920 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>朝礼スピーチGO — ER図</title>
+<style>
+  :root {
+    --bg:         #0d0f1a;
+    --panel:      #13152a;
+    --card:       #1a1d35;
+    --card-hdr:   #252a4a;
+    --border:     #2e3358;
+    --text:       #e2e8f0;
+    --muted:      #7c85aa;
+    --pk:         #f87171;
+    --fk:         #60a5fa;
+    --ai:         #c084fc;
+    --unique:     #34d399;
+    --line:       #4f8ef7;
+    --line2:      rgba(79,142,247,0.35);
+    --supabase:   #3ecf8e;
+    --stripe:     #7c6fe0;
+    --rls:        #22c55e;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Segoe UI', 'Noto Sans JP', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+  }
+
+  /* ── ページヘッダー ─────────────────────── */
+  .page-hdr {
+    background: linear-gradient(90deg, #0d0f1a 0%, #1a1d35 100%);
+    border-bottom: 1px solid var(--border);
+    padding: 28px 48px;
+    display: flex; align-items: center; gap: 20px; flex-wrap: wrap;
+  }
+  .page-hdr .logo {
+    font-size: 1.3rem; font-weight: 800; letter-spacing: -0.5px;
+  }
+  .page-hdr .logo span { color: var(--line); }
+  .page-hdr .meta {
+    font-size: 0.78rem; color: var(--muted); line-height: 1.6;
+  }
+  .badge-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+  .badge {
+    font-size: 0.65rem; font-weight: 700; padding: 3px 10px;
+    border-radius: 20px; border: 1px solid;
+  }
+  .b-supabase { color: var(--supabase); border-color: rgba(62,207,142,0.4); background: rgba(62,207,142,0.08); }
+  .b-stripe   { color: #a78bfa;        border-color: rgba(167,139,250,0.4); background: rgba(167,139,250,0.08); }
+  .b-next     { color: #e2e8f0;        border-color: rgba(226,232,240,0.3); background: rgba(226,232,240,0.05); }
+
+  /* ── 凡例 ────────────────────────────────── */
+  .legend {
+    display: flex; gap: 20px; padding: 14px 48px;
+    background: var(--panel); border-bottom: 1px solid var(--border); flex-wrap: wrap;
+  }
+  .legend-item { display: flex; align-items: center; gap: 6px; font-size: 0.75rem; color: var(--muted); }
+  .legend-dot {
+    width: 10px; height: 10px; border-radius: 2px; flex-shrink: 0;
+  }
+  .ld-pk     { background: var(--pk); }
+  .ld-fk     { background: var(--fk); }
+  .ld-ai     { background: var(--ai); }
+  .ld-uniq   { background: var(--unique); }
+  .ld-normal { background: var(--muted); }
+
+  /* ── ER キャンバス ─────────────────────── */
+  #er-wrap {
+    position: relative;
+    padding: 60px 40px 80px;
+    min-height: 900px;
+  }
+  #er-svg {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    pointer-events: none;
+    overflow: visible;
+  }
+
+  .er-layout {
+    display: flex; flex-direction: column; align-items: center; gap: 80px;
+  }
+  .er-row {
+    display: flex; gap: 80px; align-items: flex-start; justify-content: center; flex-wrap: wrap;
+  }
+
+  /* ── テーブルカード ─────────────────────── */
+  .er-tbl {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+    min-width: 270px;
+    max-width: 360px;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.45);
+    transition: box-shadow 0.2s, transform 0.2s;
+  }
+  .er-tbl:hover {
+    box-shadow: 0 12px 48px rgba(79,142,247,0.25);
+    transform: translateY(-2px);
+  }
+  .er-tbl.tbl-users  { border-color: rgba(62,207,142,0.5); }
+  .er-tbl.tbl-articles { min-width: 310px; }
+
+  .tbl-hdr {
+    background: var(--card-hdr);
+    padding: 14px 16px;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .tbl-hdr-left { display: flex; align-items: center; gap: 8px; }
+  .tbl-icon { font-size: 1rem; }
+  .tbl-name {
+    font-weight: 700; font-size: 0.88rem; color: #fff;
+    font-family: 'Courier New', monospace;
+  }
+  .tbl-badge {
+    font-size: 0.6rem; font-weight: 700; padding: 2px 7px;
+    border-radius: 10px;
+  }
+  .tb-rls    { background: rgba(34,197,94,0.15); color: #4ade80; border: 1px solid rgba(34,197,94,0.3); }
+  .tb-supa   { background: rgba(62,207,142,0.12); color: var(--supabase); border: 1px solid rgba(62,207,142,0.3); }
+  .tb-stripe { background: rgba(124,111,224,0.15); color: #a78bfa; border: 1px solid rgba(124,111,224,0.3); }
+  .tb-ai     { background: rgba(192,132,252,0.12); color: var(--ai); border: 1px solid rgba(192,132,252,0.3); }
+
+  .tbl-desc {
+    font-size: 0.68rem; color: var(--muted); padding: 6px 16px 8px;
+    border-bottom: 1px solid var(--border); background: rgba(0,0,0,0.2);
+    line-height: 1.5;
+  }
+
+  /* ── カラム行 ───────────────────────────── */
+  .col-section-hdr {
+    font-size: 0.62rem; font-weight: 700; color: var(--muted);
+    padding: 6px 16px 3px; text-transform: uppercase; letter-spacing: 0.5px;
+    background: rgba(0,0,0,0.15);
+  }
+  .col-row {
+    display: flex; align-items: center; gap: 6px;
+    padding: 5px 12px;
+    border-bottom: 1px solid rgba(255,255,255,0.035);
+    font-size: 0.76rem;
+    transition: background 0.15s;
+    cursor: default;
+  }
+  .col-row:hover { background: rgba(79,142,247,0.07); }
+  .col-row:last-child { border-bottom: none; }
+
+  .col-kind {
+    width: 22px; height: 14px; border-radius: 3px;
+    font-size: 0.55rem; font-weight: 800;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+  }
+  .ck-pk   { background: rgba(248,113,113,0.2); color: var(--pk); border: 1px solid rgba(248,113,113,0.4); }
+  .ck-fk   { background: rgba(96,165,250,0.2); color: var(--fk); border: 1px solid rgba(96,165,250,0.4); }
+  .ck-ai   { background: rgba(192,132,252,0.2); color: var(--ai); border: 1px solid rgba(192,132,252,0.4); }
+  .ck-u    { background: rgba(52,211,153,0.2); color: var(--unique); border: 1px solid rgba(52,211,153,0.4); }
+  .ck-     { background: transparent; border: 1px solid transparent; }
+
+  .col-name {
+    flex: 1; font-family: 'Courier New', monospace;
+    color: var(--text); font-size: 0.78rem;
+  }
+  .col-name.is-pk   { color: var(--pk); font-weight: 600; }
+  .col-name.is-fk   { color: var(--fk); font-weight: 600; }
+  .col-name.is-ai   { color: var(--ai); }
+  .col-name.is-null { color: var(--muted); }
+
+  .col-type {
+    color: var(--muted); font-size: 0.67rem;
+    font-family: 'Courier New', monospace;
+    flex-shrink: 0;
+  }
+
+  /* ── 詳細パネル（ホバー） ──────────────── */
+  .col-row[data-desc]:hover::after {
+    content: attr(data-desc);
+    position: fixed;
+    background: #252a4a; color: var(--text);
+    font-size: 0.72rem; line-height: 1.5;
+    padding: 6px 10px; border-radius: 6px;
+    border: 1px solid var(--border);
+    max-width: 280px; white-space: pre-wrap;
+    z-index: 999; pointer-events: none;
+    bottom: 20px; right: 20px;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.5);
+  }
+
+  /* ── articles テーブルのグループ折りたたみ ── */
+  .col-group-toggle {
+    font-size: 0.65rem; color: var(--ai); padding: 5px 16px;
+    border-bottom: 1px solid var(--border);
+    cursor: pointer; background: rgba(192,132,252,0.05);
+    display: flex; align-items: center; gap: 6px;
+    user-select: none;
+  }
+  .col-group-toggle:hover { background: rgba(192,132,252,0.1); }
+  .col-group-toggle .arrow { transition: transform 0.2s; display: inline-block; }
+  .col-group-toggle.open .arrow { transform: rotate(90deg); }
+  .col-group-body { overflow: hidden; transition: max-height 0.3s; }
+
+  /* ── 注意書き ──────────────────────────── */
+  .tbl-note {
+    font-size: 0.68rem; color: #fbbf24;
+    background: rgba(251,191,36,0.06); border-top: 1px solid rgba(251,191,36,0.2);
+    padding: 7px 14px; line-height: 1.5;
+    display: flex; align-items: flex-start; gap: 6px;
+  }
+
+  /* ── リレーション説明バー ──────────────── */
+  .rel-bar {
+    display: flex; gap: 24px; flex-wrap: wrap;
+    justify-content: center; padding: 16px 40px;
+    background: var(--panel); border-top: 1px solid var(--border);
+    font-size: 0.78rem; color: var(--muted);
+  }
+  .rel-item { display: flex; align-items: center; gap: 8px; }
+  .rel-line {
+    width: 40px; height: 2px; background: var(--line);
+    position: relative;
+    border-top: 2px dashed var(--line);
+  }
+  .rel-line::after {
+    content: ''; position: absolute; right: -1px; top: -6px;
+    border: 5px solid transparent; border-left-color: var(--line);
+  }
+  .rel-nolink {
+    width: 40px; border-top: 2px dashed rgba(124,111,224,0.5);
+  }
+
+  /* ── RLSパネル ─────────────────────────── */
+  .rls-section {
+    max-width: 900px; margin: 0 auto;
+    padding: 40px; display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px;
+  }
+  .rls-hdr {
+    grid-column: 1/-1;
+    font-size: 0.9rem; font-weight: 700; color: var(--text);
+    padding-bottom: 12px; border-bottom: 1px solid var(--border);
+    margin-bottom: 4px;
+  }
+  .rls-card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 10px; overflow: hidden;
+  }
+  .rls-card-hdr {
+    background: var(--card-hdr); padding: 10px 14px;
+    font-size: 0.8rem; font-weight: 700;
+    font-family: 'Courier New', monospace; color: #fff;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .rls-pol {
+    padding: 8px 14px;
+    border-bottom: 1px solid rgba(255,255,255,0.04);
+    font-size: 0.73rem;
+  }
+  .rls-pol:last-child { border-bottom: none; }
+  .rls-op {
+    display: inline-block; font-size: 0.6rem; font-weight: 700;
+    padding: 1px 6px; border-radius: 3px; margin-right: 6px; margin-bottom: 3px;
+  }
+  .op-select { background: rgba(96,165,250,0.2); color: #60a5fa; }
+  .op-insert { background: rgba(52,211,153,0.2); color: #34d399; }
+  .op-update { background: rgba(251,191,36,0.2); color: #fbbf24; }
+  .op-delete { background: rgba(248,113,113,0.2); color: #f87171; }
+  .op-all    { background: rgba(192,132,252,0.2); color: var(--ai); }
+  .rls-cond { font-family: 'Courier New', monospace; color: var(--muted); font-size: 0.7rem; }
+  .rls-desc { color: var(--text); }
+
+  /* ── フッター ──────────────────────────── */
+  .page-footer {
+    background: var(--panel); border-top: 1px solid var(--border);
+    padding: 20px 48px; font-size: 0.72rem; color: var(--muted);
+    display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+  }
+
+  @media (max-width: 700px) {
+    #er-wrap { padding: 40px 16px 60px; }
+    .er-row { gap: 40px; }
+    .legend { padding: 12px 20px; }
+    .page-hdr { padding: 20px 20px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ページヘッダー -->
+<div class="page-hdr">
+  <div>
+    <div class="logo">朝礼スピーチ<span>GO</span> <span style="color:var(--muted);font-weight:400;font-size:1rem">— ER図</span></div>
+    <div class="meta">DB設計書 v1.0　|　Supabase (PostgreSQL)　|　2026-03-22</div>
+    <div class="badge-row">
+      <span class="badge b-supabase">Supabase Auth</span>
+      <span class="badge b-supabase">Supabase DB (PostgreSQL)</span>
+      <span class="badge b-stripe">Stripe Subscriptions</span>
+      <span class="badge b-next">Next.js App Router</span>
+    </div>
+  </div>
+</div>
+
+<!-- 凡例 -->
+<div class="legend">
+  <div class="legend-item"><div class="legend-dot ld-pk"></div>主キー (PK)</div>
+  <div class="legend-item"><div class="legend-dot ld-fk"></div>外部キー (FK → auth.users)</div>
+  <div class="legend-item"><div class="legend-dot ld-ai"></div>AI生成フィールド</div>
+  <div class="legend-item"><div class="legend-dot ld-uniq"></div>ユニーク制約</div>
+  <div class="legend-item"><div class="legend-dot ld-normal"></div>通常カラム</div>
+  <div class="legend-item" style="margin-left:auto">💡 カラム名にカーソルを当てると説明が表示されます</div>
+</div>
+
+<!-- ER キャンバス -->
+<div id="er-wrap">
+  <svg id="er-svg" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <marker id="arrow" markerWidth="10" markerHeight="7"
+              refX="9" refY="3.5" orient="auto">
+        <path d="M0,0 L10,3.5 L0,7 Z" fill="var(--line)" />
+      </marker>
+      <marker id="arrow-one" markerWidth="12" markerHeight="10"
+              refX="0" refY="5" orient="auto">
+        <line x1="0" y1="0" x2="0" y2="10" stroke="var(--line)" stroke-width="2"/>
+      </marker>
+      <filter id="glow">
+        <feGaussianBlur stdDeviation="3" result="coloredBlur"/>
+        <feMerge><feMergeNode in="coloredBlur"/><feMergeNode in="SourceGraphic"/></feMerge>
+      </filter>
+    </defs>
+  </svg>
+
+  <div class="er-layout">
+
+    <!-- 行1: auth.users -->
+    <div class="er-row">
+      <div class="er-tbl tbl-users" id="tbl-users">
+        <div class="tbl-hdr">
+          <div class="tbl-hdr-left">
+            <span class="tbl-icon">🔐</span>
+            <span class="tbl-name">auth.users</span>
+          </div>
+          <span class="tbl-badge tb-supa">Supabase管理</span>
+        </div>
+        <div class="tbl-desc">Supabase Auth が管理するユーザーアカウント。直接操作不可・auth.* メソッド経由で使用</div>
+
+        <div class="col-row" data-desc="Supabase Auth が自動生成する主キーUUID">
+          <div class="col-kind ck-pk">PK</div>
+          <span class="col-name is-pk">id</span>
+          <span class="col-type">uuid</span>
+        </div>
+        <div class="col-row" data-desc="ログインに使用するメールアドレス（UNIQUE制約）">
+          <div class="col-kind ck-u">U</div>
+          <span class="col-name">email</span>
+          <span class="col-type">text</span>
+        </div>
+        <div class="col-row" data-desc="メール認証完了日時。NULLは未確認">
+          <div class="col-kind ck-"></div>
+          <span class="col-name is-null">email_confirmed_at</span>
+          <span class="col-type">timestamptz</span>
+        </div>
+        <div class="col-row" data-desc="アカウント作成日時">
+          <div class="col-kind ck-"></div>
+          <span class="col-name">created_at</span>
+          <span class="col-type">timestamptz</span>
+        </div>
+        <div class="col-row" data-desc="最後にログインした日時">
+          <div class="col-kind ck-"></div>
+          <span class="col-name is-null">last_sign_in_at</span>
+          <span class="col-type">timestamptz</span>
+        </div>
+        <div class="col-row" data-desc="追加情報（表示名など）を格納できるJSON">
+          <div class="col-kind ck-"></div>
+          <span class="col-name is-null">raw_user_meta_data</span>
+          <span class="col-type">jsonb</span>
+        </div>
+        <div class="tbl-note">⚠️ このテーブルはSupabaseが管理します。直接CREATE/ALTER/DROPしないでください。</div>
+      </div>
+    </div>
+
+    <!-- 行2: user_profiles | subscriptions -->
+    <div class="er-row">
+
+      <!-- user_profiles -->
+      <div class="er-tbl" id="tbl-profiles">
+        <div class="tbl-hdr">
+          <div class="tbl-hdr-left">
+            <span class="tbl-icon">👤</span>
+            <span class="tbl-name">user_profiles</span>
+          </div>
+          <span class="tbl-badge tb-rls">RLS有効</span>
+        </div>
+        <div class="tbl-desc">有料会員のパーソナライズ情報（業種・職種等）を保存。スピーチ生成に使用</div>
+
+        <div class="col-row" data-desc="主キー。自動生成されるUUID">
+          <div class="col-kind ck-pk">PK</div>
+          <span class="col-name is-pk">id</span>
+          <span class="col-type">uuid</span>
+        </div>
+        <div class="col-row" data-desc="auth.users(id)への外部キー。1ユーザー1件のみ（UNIQUE制約）">
+          <div class="col-kind ck-fk">FK</div>
+          <span class="col-name is-fk">user_id</span>
+          <span class="col-type">uuid</span>
+        </div>
+        <div class="col-row" data-desc="★新追加 ユーザー固有の8文字英数字招待コード。友達に共有して紹介に使う（UNIQUE制約）" style="background:rgba(250,204,21,0.05);border-left:2px solid rgba(250,204,21,0.5)">
+          <div class="col-kind ck-u">U</div>
+          <span class="col-name" style="color:#fbbf24">referral_code</span>
+          <span class="col-type">text</span>
+        </div>
+        <div class="col-row" data-desc="例: IT・テクノロジー, 製造業, 金融, 医療">
+          <div class="col-kind ck-"></div>
+          <span class="col-name is-null">industry</span>
+          <span class="col-type">text</span>
+        </div>
+        <div class="col-row" data-desc="例: 営業, エンジニア, 管理職, 企画, 事務">
+          <div class="col-kind ck-"></div>
+          <span class="col-name is-null">job_type</span>
+          <span class="col-type">text</span>
+        </div>
+        <div class="col-row" data-desc="具体的な年齢を整数で入力（例: 42）。年代区分ではなく実年齢。AIのトーン調整・自分ごと化に使用">
+          <div class="col-kind ck-"></div>
+          <span class="col-name is-null">age</span>
+          <span class="col-type">integer</span>
+        </div>
+        <div class="col-row" data-desc="例: スタートアップ, 中小企業, 大企業">
+          <div class="col-kind ck-"></div>
+          <span class="col-name is-null">company_size</span>
+          <span class="col-type">text</span>
+        </div>
+        <div class="col-row" data-desc="例: 真面目・論理的 / 親しみやすい / 簡潔">
+          <div class="col-kind ck-"></div>
+          <span class="col-name is-null">speech_style</span>
+          <span class="col-type">text</span>
+        </div>
+        <div class="col-row" data-desc="仕事に関するキーワード配列。例: {DX推進, 新規開拓}">
+          <div class="col-kind ck-"></div>
+          <span class="col-name is-null">keywords</span>
+          <span class="col-type">text[]</span>
+        </div>
+        <div class="col-row" data-desc="最終更新日時。プロフィール変更時に更新">
+          <div class="col-kind ck-"></div>
+          <span class="col-name">updated_at</span>
+          <span class="col-type">timestamptz</span>
+        </div>
+      </div>
+
+      <!-- subscriptions -->
+      <div class="er-tbl" id="tbl-subs">
+        <div class="tbl-hdr">
+          <div class="tbl-hdr-left">
+            <span class="tbl-icon">💳</span>
+            <span class="tbl-name">subscriptions</span>
+          </div>
+          <div style="display:flex;gap:4px">
+            <span class="tbl-badge tb-stripe">Stripe連携</span>
+            <span class="tbl-badge tb-rls">RLS有効</span>
+          </div>
+        </div>
+        <div class="tbl-desc">Stripeの課金状態・プラン情報を保存。Stripe Webhookで自動更新される</div>
+
+        <div class="col-row" data-desc="主キー。自動生成されるUUID">
+          <div class="col-kind ck-pk">PK</div>
+          <span class="col-name is-pk">id</span>
+          <span class="col-type">uuid</span>
+        </div>
+        <div class="col-row" data-desc="auth.users(id)への外部キー（UNIQUE制約）">
+          <div class="col-kind ck-fk">FK</div>
+          <span class="col-name is-fk">user_id</span>
+          <span class="col-type">uuid</span>
+        </div>
+        <div class="col-row" data-desc="Stripe側の顧客ID（例: cus_xxxxx）">
+          <div class="col-kind ck-u">U</div>
+          <span class="col-name is-null">stripe_customer_id</span>
+          <span class="col-type">text</span>
+        </div>
+        <div class="col-row" data-desc="Stripe側のサブスクリプションID（例: sub_xxxxx）">
+          <div class="col-kind ck-u">U</div>
+          <span class="col-name is-null">stripe_subscription_id</span>
+          <span class="col-type">text</span>
+        </div>
+        <div class="col-row" data-desc="値: free / pro_monthly / pro_yearly">
+          <div class="col-kind ck-"></div>
+          <span class="col-name">plan</span>
+          <span class="col-type">text</span>
+        </div>
+        <div class="col-row" data-desc="値: active / inactive / canceled / past_due">
+          <div class="col-kind ck-"></div>
+          <span class="col-name">status</span>
+          <span class="col-type">text</span>
+        </div>
+        <div class="col-row" data-desc="現在の課金期間の開始日時（Stripeから取得）">
+          <div class="col-kind ck-"></div>
+          <span class="col-name is-null">current_period_start</span>
+          <span class="col-type">timestamptz</span>
+        </div>
+        <div class="col-row" data-desc="現在の課金期間の終了日時。この日以降は無効">
+          <div class="col-kind ck-"></div>
+          <span class="col-name is-null">current_period_end</span>
+          <span class="col-type">timestamptz</span>
+        </div>
+        <div class="col-row" data-desc="trueの場合、期末にサブスクリプション終了">
+          <div class="col-kind ck-"></div>
+          <span class="col-name">cancel_at_period_end</span>
+          <span class="col-type">boolean</span>
+        </div>
+        <div class="col-row" data-desc="レコード作成日時">
+          <div class="col-kind ck-"></div>
+          <span class="col-name">created_at</span>
+          <span class="col-type">timestamptz</span>
+        </div>
+        <div class="col-row" data-desc="Stripe Webhookで自動更新">
+          <div class="col-kind ck-"></div>
+          <span class="col-name">updated_at</span>
+          <span class="col-type">timestamptz</span>
+        </div>
+        <div class="col-row" data-desc="★新追加 友達紹介特典（1年無料クーポン）をStripe coupon APIに適用した日時。NULLは特典なし" style="background:rgba(250,204,21,0.05);border-left:2px solid rgba(250,204,21,0.5)">
+          <div class="col-kind ck-"></div>
+          <span class="col-name is-null" style="color:#fbbf24">referral_rewarded_at</span>
+          <span class="col-type">timestamptz</span>
+        </div>
+      </div>
+
+      <!-- referrals -->
+      <div class="er-tbl" id="tbl-referrals">
+        <div class="tbl-hdr" style="background:linear-gradient(90deg,#252a4a,#2a2040)">
+          <div class="tbl-hdr-left">
+            <span class="tbl-icon">🎁</span>
+            <span class="tbl-name">referrals</span>
+          </div>
+          <div style="display:flex;gap:4px">
+            <span class="tbl-badge" style="background:rgba(250,204,21,0.15);color:#fbbf24;border:1px solid rgba(250,204,21,0.3)">★新規追加</span>
+            <span class="tbl-badge tb-rls">RLS有効</span>
+          </div>
+        </div>
+        <div class="tbl-desc">友達紹介の紹介者・被紹介者の関係と特典付与状態を管理。Stripe coupon API と連携</div>
+        <div class="col-row" data-desc="主キー。自動生成されるUUID">
+          <div class="col-kind ck-pk">PK</div>
+          <span class="col-name is-pk">id</span>
+          <span class="col-type">uuid</span>
+        </div>
+        <div class="col-row" data-desc="招待した側のユーザー。auth.users(id)への外部キー">
+          <div class="col-kind ck-fk">FK</div>
+          <span class="col-name is-fk">referrer_id</span>
+          <span class="col-type">uuid</span>
+        </div>
+        <div class="col-row" data-desc="招待された側のユーザー。auth.users(id)への外部キー（UNIQUE：1人は1回しか招待されない）">
+          <div class="col-kind ck-fk">FK</div>
+          <span class="col-name is-fk">referred_id</span>
+          <span class="col-type">uuid</span>
+        </div>
+        <div class="col-row" data-desc="被紹介者が入力した招待コード。user_profiles.referral_codeと対応">
+          <div class="col-kind ck-"></div>
+          <span class="col-name">referral_code</span>
+          <span class="col-type">text</span>
+        </div>
+        <div class="col-row" data-desc="pending（保留中）/ rewarded（特典付与済み）/ expired（期限切れ）">
+          <div class="col-kind ck-"></div>
+          <span class="col-name">status</span>
+          <span class="col-type">text</span>
+        </div>
+        <div class="col-row" data-desc="Stripe coupon APIが成功し特典が付与された日時。NULLは未付与">
+          <div class="col-kind ck-"></div>
+          <span class="col-name is-null">rewarded_at</span>
+          <span class="col-type">timestamptz</span>
+        </div>
+        <div class="col-row" data-desc="被紹介者が招待コードを入力して登録した日時">
+          <div class="col-kind ck-"></div>
+          <span class="col-name">created_at</span>
+          <span class="col-type">timestamptz</span>
+        </div>
+      </div>
+
+    </div><!-- /er-row middle -->
+
+    <!-- 行3: articles -->
+    <div class="er-row">
+      <div class="er-tbl tbl-articles" id="tbl-articles">
+        <div class="tbl-hdr">
+          <div class="tbl-hdr-left">
+            <span class="tbl-icon">📰</span>
+            <span class="tbl-name">articles</span>
+          </div>
+          <div style="display:flex;gap:4px">
+            <span class="tbl-badge tb-ai">AI生成</span>
+            <span class="tbl-badge tb-rls">RLS有効</span>
+          </div>
+        </div>
+        <div class="tbl-desc">毎朝バッチで収集したニュース記事 ＋ AIスピーチコンテンツを保存するメインテーブル</div>
+
+        <!-- 基本情報カラム -->
+        <div class="col-section-hdr">基本情報</div>
+        <div class="col-row" data-desc="主キー。自動生成されるUUID">
+          <div class="col-kind ck-pk">PK</div>
+          <span class="col-name is-pk">id</span>
+          <span class="col-type">uuid</span>
+        </div>
+        <div class="col-row" data-desc="記事の配信日（毎朝バッチで設定）">
+          <div class="col-kind ck-"></div>
+          <span class="col-name is-null">published_at</span>
+          <span class="col-type">date</span>
+        </div>
+        <div class="col-row" data-desc="収集元ニュース記事のURL">
+          <div class="col-kind ck-"></div>
+          <span class="col-name is-null">source_url</span>
+          <span class="col-type">text</span>
+        </div>
+        <div class="col-row" data-desc="記事の見出し（NOT NULL・必須）">
+          <div class="col-kind ck-"></div>
+          <span class="col-name">title</span>
+          <span class="col-type">text</span>
+        </div>
+        <div class="col-row" data-desc="例: 経済, テクノロジー, 社会, 自動車">
+          <div class="col-kind ck-"></div>
+          <span class="col-name is-null">category</span>
+          <span class="col-type">text</span>
+        </div>
+        <div class="col-row" data-desc="trueの場合、未ログインでも閲覧可。1日3件中1件をtrue">
+          <div class="col-kind ck-"></div>
+          <span class="col-name">is_free</span>
+          <span class="col-type">boolean</span>
+        </div>
+        <div class="col-row" data-desc="レコード作成日時。自動設定">
+          <div class="col-kind ck-"></div>
+          <span class="col-name">created_at</span>
+          <span class="col-type">timestamptz</span>
+        </div>
+
+        <!-- AI生成フィールド（折りたたみ） -->
+        <div class="col-group-toggle open" id="ai-toggle" onclick="toggleAI()">
+          <span class="arrow">▶</span>
+          <span style="color:var(--ai);font-weight:700">AI生成フィールド</span>
+          <span style="margin-left:4px;color:var(--muted)">（9フィールド — クリックで折りたたみ）</span>
+        </div>
+        <div class="col-group-body" id="ai-body">
+          <div class="col-row" data-desc="AI生成：記事の要約文（200字程度）">
+            <div class="col-kind ck-ai">AI</div>
+            <span class="col-name is-ai is-null">summary</span>
+            <span class="col-type">text</span>
+          </div>
+          <div class="col-row" data-desc="AI生成：記事理解に必要な背景情報・基礎用語">
+            <div class="col-kind ck-ai">AI</div>
+            <span class="col-name is-ai is-null">background</span>
+            <span class="col-type">text</span>
+          </div>
+          <div class="col-row" data-desc="AI生成：記事に書かれていない関連情報">
+            <div class="col-kind ck-ai">AI</div>
+            <span class="col-name is-ai is-null">supplement</span>
+            <span class="col-type">text</span>
+          </div>
+          <div class="col-row" data-desc="AI生成：①王道3ステップ型スピーチ（汎用版）">
+            <div class="col-kind ck-ai">AI</div>
+            <span class="col-name is-ai is-null">speech_f1</span>
+            <span class="col-type">text</span>
+          </div>
+          <div class="col-row" data-desc="AI生成：②意外性・なぜ型スピーチ（汎用版）">
+            <div class="col-kind ck-ai">AI</div>
+            <span class="col-name is-ai is-null">speech_f2</span>
+            <span class="col-type">text</span>
+          </div>
+          <div class="col-row" data-desc="AI生成：③時間軸型スピーチ（汎用版）">
+            <div class="col-kind ck-ai">AI</div>
+            <span class="col-name is-ai is-null">speech_f3</span>
+            <span class="col-type">text</span>
+          </div>
+          <div class="col-row" data-desc="AI生成：④共感・問い型スピーチ（汎用版）">
+            <div class="col-kind ck-ai">AI</div>
+            <span class="col-name is-ai is-null">speech_f4</span>
+            <span class="col-type">text</span>
+          </div>
+          <div class="col-row" data-desc="AI生成：⑤ミクロ→マクロ型スピーチ（汎用版）">
+            <div class="col-kind ck-ai">AI</div>
+            <span class="col-name is-ai is-null">speech_f5</span>
+            <span class="col-type">text</span>
+          </div>
+          <div class="col-row" data-desc="AI生成：記事から一歩踏み込んだ問題提起">
+            <div class="col-kind ck-ai">AI</div>
+            <span class="col-name is-ai is-null">deeper_question</span>
+            <span class="col-type">text</span>
+          </div>
+        </div>
+
+        <div class="tbl-note">
+          <span>🔗</span>
+          <span>ユーザーとの直接FK関係なし。is_free フラグ＋RLSポリシーでアクセス制御。バッチ処理（service_role）が毎朝6:00に3件追加。</span>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /er-layout -->
+</div><!-- /er-wrap -->
+
+<!-- リレーション説明バー -->
+<div class="rel-bar">
+  <div class="rel-item">
+    <div style="position:relative;width:40px;height:16px">
+      <svg width="40" height="16"><line x1="0" y1="8" x2="32" y2="8" stroke="var(--line)" stroke-width="2" stroke-dasharray="5,3"/>
+        <polygon points="32,5 40,8 32,11" fill="var(--line)"/>
+        <line x1="0" y1="3" x2="0" y2="13" stroke="var(--line)" stroke-width="2"/>
+      </svg>
+    </div>
+    <span>1対1 リレーション（FK / UNIQUE）</span>
+  </div>
+  <div class="rel-item">
+    <div style="position:relative;width:40px;height:16px">
+      <svg width="40" height="16">
+        <line x1="0" y1="8" x2="40" y2="8" stroke="rgba(124,111,224,0.5)" stroke-width="2" stroke-dasharray="3,3"/>
+      </svg>
+    </div>
+    <span>アクセス制御のみ（FK関係なし・RLSで管理）</span>
+  </div>
+  <div style="margin-left:auto;display:flex;align-items:center;gap:6px;color:var(--muted)">
+    <span style="color:var(--pk)">●</span>PK &nbsp;
+    <span style="color:var(--fk)">●</span>FK &nbsp;
+    <span style="color:var(--ai)">●</span>AI生成 &nbsp;
+    <span style="color:var(--unique)">●</span>UNIQUE
+  </div>
+</div>
+
+<!-- RLSポリシー一覧 -->
+<div class="rls-section">
+  <div class="rls-hdr">🔒 RLS ポリシー一覧（Row Level Security）</div>
+
+  <!-- articles RLS -->
+  <div class="rls-card">
+    <div class="rls-card-hdr">📰 articles</div>
+    <div class="rls-pol"><span class="rls-op op-select">SELECT</span><span class="rls-cond">is_free = true</span><br><span class="rls-desc">未ログインユーザーは無料記事のみ閲覧可</span></div>
+    <div class="rls-pol"><span class="rls-op op-select">SELECT</span><span class="rls-cond">auth.uid() IS NOT NULL</span><br><span class="rls-desc">ログイン済みは全記事閲覧可</span></div>
+    <div class="rls-pol"><span class="rls-op op-insert">INSERT</span><span class="rls-cond">auth.role() = 'service_role'</span><br><span class="rls-desc">記事追加はバッチ処理のみ</span></div>
+    <div class="rls-pol"><span class="rls-op op-update">UPDATE</span><span class="rls-cond">auth.role() = 'service_role'</span><br><span class="rls-desc">更新は管理者（service_role）のみ</span></div>
+    <div class="rls-pol"><span class="rls-op op-delete">DELETE</span><span class="rls-cond">auth.role() = 'service_role'</span><br><span class="rls-desc">削除は管理者のみ</span></div>
+  </div>
+
+  <!-- user_profiles RLS -->
+  <div class="rls-card">
+    <div class="rls-card-hdr">👤 user_profiles</div>
+    <div class="rls-pol"><span class="rls-op op-select">SELECT</span><span class="rls-cond">auth.uid() = user_id</span><br><span class="rls-desc">自分のプロフィールのみ閲覧可</span></div>
+    <div class="rls-pol"><span class="rls-op op-insert">INSERT</span><span class="rls-cond">auth.uid() = user_id</span><br><span class="rls-desc">自分のIDで作成する場合のみ許可</span></div>
+    <div class="rls-pol"><span class="rls-op op-update">UPDATE</span><span class="rls-cond">auth.uid() = user_id</span><br><span class="rls-desc">自分のプロフィールのみ更新可</span></div>
+    <div class="rls-pol"><span class="rls-op op-delete">DELETE</span><span class="rls-cond">auth.uid() = user_id</span><br><span class="rls-desc">自分のプロフィールのみ削除可（退会時）</span></div>
+  </div>
+
+  <!-- subscriptions RLS -->
+  <div class="rls-card">
+    <div class="rls-card-hdr">💳 subscriptions</div>
+    <div class="rls-pol"><span class="rls-op op-select">SELECT</span><span class="rls-cond">auth.uid() = user_id</span><br><span class="rls-desc">自分のサブスク情報のみ閲覧可</span></div>
+    <div class="rls-pol"><span class="rls-op op-all">ALL</span><span class="rls-cond">auth.role() = 'service_role'</span><br><span class="rls-desc">Stripe Webhook処理（service_role）はすべて操作可</span></div>
+  </div>
+
+  <!-- referrals RLS -->
+  <div class="rls-card" style="border-color:rgba(250,204,21,0.3)">
+    <div class="rls-card-hdr" style="background:linear-gradient(90deg,#252a4a,#2a2040)">🎁 referrals <span style="font-size:0.65rem;color:#fbbf24;margin-left:6px">★新規追加</span></div>
+    <div class="rls-pol"><span class="rls-op op-select">SELECT</span><span class="rls-cond">auth.uid() = referrer_id OR auth.uid() = referred_id</span><br><span class="rls-desc">自分が関わる紹介レコード（紹介者・被紹介者どちらでも）のみ閲覧可</span></div>
+    <div class="rls-pol"><span class="rls-op op-insert">INSERT</span><span class="rls-cond">auth.uid() = referred_id</span><br><span class="rls-desc">被紹介者本人のみ自分の紹介レコードを作成可（招待コード入力時）</span></div>
+    <div class="rls-pol"><span class="rls-op op-update">UPDATE</span><span class="rls-cond">auth.role() = 'service_role'</span><br><span class="rls-desc">特典付与処理（status/rewarded_at の更新）はサーバーサイドのみ</span></div>
+  </div>
+</div>
+
+<!-- フッター -->
+<div class="page-footer">
+  <span>朝礼スピーチGO — DB ER図 v1.0</span>
+  <span>Supabase (PostgreSQL) · Next.js App Router · Stripe · Vercel</span>
+</div>
+
+<script>
+// ─── AI フィールド折りたたみ ─────────────────────────────
+let aiOpen = true;
+function toggleAI() {
+  const body = document.getElementById('ai-body');
+  const toggle = document.getElementById('ai-toggle');
+  aiOpen = !aiOpen;
+  if (aiOpen) {
+    body.style.maxHeight = body.scrollHeight + 'px';
+    toggle.classList.add('open');
+  } else {
+    body.style.maxHeight = '0';
+    toggle.classList.remove('open');
+  }
+  // リサイズ後に再描画
+  setTimeout(drawLines, 350);
+}
+// 初期展開
+document.getElementById('ai-body').style.maxHeight = '9999px';
+
+// ─── SVG 接続線描画 ──────────────────────────────────────
+function getPos(el, container) {
+  const elR = el.getBoundingClientRect();
+  const coR = container.getBoundingClientRect();
+  return {
+    top:    elR.top    - coR.top,
+    bottom: elR.bottom - coR.top,
+    left:   elR.left   - coR.left,
+    right:  elR.right  - coR.left,
+    cx:     elR.left   - coR.left + elR.width  / 2,
+    cy:     elR.top    - coR.top  + elR.height / 2,
+    w: elR.width, h: elR.height
+  };
+}
+
+function makePath(x1, y1, x2, y2, color, dashed) {
+  const midY = (y1 + y2) / 2;
+  const da   = dashed ? 'stroke-dasharray="6,3"' : '';
+  return `<path d="M${x1},${y1} C${x1},${midY} ${x2},${midY} ${x2},${y2}"
+    stroke="${color}" stroke-width="2" fill="none" ${da}
+    marker-end="url(#arrow)" filter="url(#glow)"/>`;
+}
+
+function makeLabel(x, y, text) {
+  return `<text x="${x}" y="${y}" text-anchor="middle"
+    font-family="'Segoe UI', sans-serif" font-size="11" fill="#7c85aa"
+    style="font-weight:600">${text}</text>`;
+}
+
+function makeOneMarker(x, y) {
+  // 縦棒（1側）
+  return `<line x1="${x}" y1="${y-6}" x2="${x}" y2="${y+6}"
+    stroke="var(--line)" stroke-width="2"/>`;
+}
+
+function drawLines() {
+  const wrap = document.getElementById('er-wrap');
+  const svg  = document.getElementById('er-svg');
+
+  // ラッパーの高さをコンテンツに合わせる
+  svg.setAttribute('height', wrap.scrollHeight);
+  svg.setAttribute('width',  wrap.scrollWidth);
+
+  const users     = getPos(document.getElementById('tbl-users'),     wrap);
+  const profiles  = getPos(document.getElementById('tbl-profiles'),  wrap);
+  const subs      = getPos(document.getElementById('tbl-subs'),      wrap);
+  const referrals = getPos(document.getElementById('tbl-referrals'), wrap);
+  const articles  = getPos(document.getElementById('tbl-articles'),  wrap);
+
+  let paths = `
+    <defs>
+      <marker id="arrow" markerWidth="10" markerHeight="7"
+              refX="9" refY="3.5" orient="auto">
+        <path d="M0,0 L10,3.5 L0,7 Z" fill="#4f8ef7" />
+      </marker>
+      <marker id="arrow-gold" markerWidth="10" markerHeight="7"
+              refX="9" refY="3.5" orient="auto">
+        <path d="M0,0 L10,3.5 L0,7 Z" fill="#fbbf24" />
+      </marker>
+      <filter id="glow">
+        <feGaussianBlur stdDeviation="2.5" result="coloredBlur"/>
+        <feMerge><feMergeNode in="coloredBlur"/><feMergeNode in="SourceGraphic"/></feMerge>
+      </filter>
+    </defs>
+  `;
+
+  // auth.users → user_profiles (1:1)
+  const u2p_x1 = users.cx;
+  const u2p_y1 = users.bottom;
+  const u2p_x2 = profiles.cx;
+  const u2p_y2 = profiles.top;
+  paths += makePath(u2p_x1, u2p_y1, u2p_x2, u2p_y2, '#4f8ef7', false);
+  paths += makeOneMarker(u2p_x1, u2p_y1 + 8);
+  paths += makeLabel((u2p_x1 + u2p_x2) / 2 - 14, (u2p_y1 + u2p_y2) / 2, '1 : 1');
+
+  // auth.users → subscriptions (1:1)
+  const u2s_x1 = users.cx;
+  const u2s_y1 = users.bottom;
+  const u2s_x2 = subs.cx;
+  const u2s_y2 = subs.top;
+  paths += makePath(u2s_x1, u2s_y1, u2s_x2, u2s_y2, '#4f8ef7', false);
+  paths += makeOneMarker(u2s_x1, u2s_y1 + 8);
+  paths += makeLabel((u2s_x1 + u2s_x2) / 2 + 10, (u2s_y1 + u2s_y2) / 2, '1 : 1');
+
+  // auth.users → referrals (1:N via referrer_id) — 金色実線
+  const u2r1_x1 = users.cx;
+  const u2r1_y1 = users.bottom;
+  const u2r1_x2 = referrals.left + referrals.w * 0.35;
+  const u2r1_y2 = referrals.top;
+  const mid1Y = (u2r1_y1 + u2r1_y2) / 2;
+  paths += `<path d="M${u2r1_x1},${u2r1_y1} C${u2r1_x1},${mid1Y} ${u2r1_x2},${mid1Y} ${u2r1_x2},${u2r1_y2}"
+    stroke="#fbbf24" stroke-width="2" fill="none" filter="url(#glow)"
+    marker-end="url(#arrow-gold)"/>`;
+  paths += `<line x1="${u2r1_x1}" y1="${u2r1_y1+4}" x2="${u2r1_x1}" y2="${u2r1_y1+12}"
+    stroke="#fbbf24" stroke-width="2"/>`;
+  paths += makeLabel(u2r1_x2 - 24, (u2r1_y1 + u2r1_y2) / 2 - 10, '1 : N');
+
+  // auth.users → referrals (1:N via referred_id) — 金色点線
+  const u2r2_x1 = users.cx + 8;
+  const u2r2_y1 = users.bottom;
+  const u2r2_x2 = referrals.left + referrals.w * 0.65;
+  const u2r2_y2 = referrals.top;
+  const mid2Y = (u2r2_y1 + u2r2_y2) / 2;
+  paths += `<path d="M${u2r2_x1},${u2r2_y1} C${u2r2_x1},${mid2Y} ${u2r2_x2},${mid2Y} ${u2r2_x2},${u2r2_y2}"
+    stroke="#fbbf24" stroke-width="1.5" fill="none" stroke-dasharray="5,3" filter="url(#glow)"
+    marker-end="url(#arrow-gold)"/>`;
+
+  // referrals 内ラベル（referrer/referred 区別）
+  paths += `<text x="${u2r1_x2 - 4}" y="${u2r1_y2 + 18}"
+    font-family="'Courier New',monospace" font-size="9" fill="#fbbf24" text-anchor="middle">referrer_id</text>`;
+  paths += `<text x="${u2r2_x2 + 4}" y="${u2r2_y2 + 18}"
+    font-family="'Courier New',monospace" font-size="9" fill="rgba(251,191,36,0.6)" text-anchor="middle">referred_id</text>`;
+
+  // articles (RLSのみ・FK無し)
+  const ax = articles.left + 40;
+  const art_top = articles.top;
+  paths += `
+    <path d="M${ax},${art_top - 4} L${ax},${art_top - 24}"
+      stroke="rgba(124,111,224,0.4)" stroke-width="1.5" fill="none" stroke-dasharray="4,3"/>
+    <text x="${ax + 8}" y="${art_top - 8}" font-family="'Segoe UI',sans-serif"
+      font-size="10" fill="rgba(124,111,224,0.6)">RLS only (no FK)</text>
+  `;
+
+  svg.innerHTML = paths;
+}
+
+// 描画
+window.addEventListener('load', drawLines);
+window.addEventListener('resize', drawLines);
+</script>
+</body>
+</html>
