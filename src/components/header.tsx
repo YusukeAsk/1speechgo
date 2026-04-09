@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
+
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import Link from "next/link";
@@ -10,6 +12,32 @@ interface HeaderProps {
 }
 
 export function Header({ isLoggedIn = false, userName = "田中" }: HeaderProps) {
+  const [open, setOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (!target) return;
+      if (menuRef.current && !menuRef.current.contains(target)) {
+        setOpen(false);
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("pointerdown", onPointerDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("pointerdown", onPointerDown);
+    };
+  }, [open]);
+
   return (
     <header className="sticky top-0 z-50 w-full font-sans" style={{ backgroundColor: "#0B1F3A" }}>
       <div className="h-[2px] w-full" style={{ backgroundColor: "#3B82F6" }} />
@@ -69,24 +97,83 @@ export function Header({ isLoggedIn = false, userName = "田中" }: HeaderProps)
         </div>
 
         {isLoggedIn ? (
-          <Avatar className="cursor-pointer shrink-0" style={{ width: "36px", height: "36px" }}>
-            <AvatarFallback className="text-xs font-bold text-white" style={{ backgroundColor: "#1E3A5F", fontSize: "13px" }}>
-              {userName.charAt(0)}
-            </AvatarFallback>
-          </Avatar>
+          <div ref={menuRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setOpen((v) => !v)}
+              aria-haspopup="menu"
+              aria-expanded={open}
+              className="rounded-full"
+            >
+              <Avatar className="cursor-pointer shrink-0" style={{ width: "36px", height: "36px" }}>
+                <AvatarFallback className="text-xs font-bold text-white" style={{ backgroundColor: "#1E3A5F", fontSize: "13px" }}>
+                  {userName.charAt(0)}
+                </AvatarFallback>
+              </Avatar>
+            </button>
+
+            {open ? (
+              <div
+                role="menu"
+                aria-label="ユーザーメニュー"
+                className="absolute right-0 mt-2 w-44 overflow-hidden rounded-xl border bg-white shadow-lg"
+              >
+                <Link
+                  role="menuitem"
+                  href="/profile"
+                  className="block px-3 py-2 text-sm text-slate-700 hover:bg-slate-50"
+                  onClick={() => setOpen(false)}
+                >
+                  プロフィール
+                </Link>
+                <div className="h-px bg-slate-100" />
+                <Link
+                  role="menuitem"
+                  href="/logout"
+                  className="block px-3 py-2 text-sm text-slate-700 hover:bg-slate-50"
+                  onClick={() => setOpen(false)}
+                >
+                  ログアウト
+                </Link>
+              </div>
+            ) : null}
+          </div>
         ) : (
-          <Button asChild variant="outline" size="sm" className="shrink-0 rounded-full font-bold transition-all"
-            style={{
-              height: "34px",
-              padding: "0 18px",
-              fontSize: "12px",
-              letterSpacing: "0.04em",
-              borderColor: "rgba(59,130,246,0.55)",
-              color: "#93C5FD",
-              backgroundColor: "rgba(59,130,246,0.08)",
-            }}>
-            <Link href="/login">ログイン</Link>
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              asChild
+              variant="outline"
+              size="sm"
+              className="shrink-0 rounded-full font-bold transition-all"
+              style={{
+                height: "34px",
+                padding: "0 18px",
+                fontSize: "12px",
+                letterSpacing: "0.04em",
+                borderColor: "rgba(59,130,246,0.55)",
+                color: "#93C5FD",
+                backgroundColor: "rgba(59,130,246,0.08)",
+              }}
+            >
+              <Link href="/login">ログイン</Link>
+            </Button>
+
+            <Button
+              asChild
+              size="sm"
+              className="shrink-0 rounded-full font-bold transition-all"
+              style={{
+                height: "34px",
+                padding: "0 18px",
+                fontSize: "12px",
+                letterSpacing: "0.04em",
+                backgroundColor: "#3B82F6",
+                color: "white",
+              }}
+            >
+              <Link href="/register">会員登録</Link>
+            </Button>
+          </div>
         )}
       </div>
     </header>

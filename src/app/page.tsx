@@ -4,14 +4,20 @@ import { CtaBanner } from "@/components/cta-banner";
 import { createClient } from "@/lib/supabase/server";
 import { isProSubscription, type Subscription } from "@/types/subscription";
 
-const TODAY = new Date(2026, 2, 22);
+function formatJapaneseDateNow(): string {
+  const parts = new Intl.DateTimeFormat("ja-JP", {
+    timeZone: "Asia/Tokyo",
+    year: "numeric",
+    month: "numeric",
+    day: "numeric",
+    weekday: "short",
+  }).formatToParts(new Date());
 
-function formatJapaneseDate(date: Date): string {
-  const weekdays = ["日", "月", "火", "水", "木", "金", "土"];
-  const y = date.getFullYear();
-  const m = date.getMonth() + 1;
-  const d = date.getDate();
-  const w = weekdays[date.getDay()];
+  const lookup = (type: string) => parts.find((p) => p.type === type)?.value;
+  const y = lookup("year");
+  const m = lookup("month");
+  const d = lookup("day");
+  const w = lookup("weekday");
   return `${y}年${m}月${d}日（${w}）`;
 }
 
@@ -130,7 +136,7 @@ export default async function HomePage() {
             Today&apos;s Briefing
           </p>
           <p className="text-sm font-semibold" style={{ color: "#0F2540" }}>
-            {formatJapaneseDate(TODAY)} 今日のニュース
+            {formatJapaneseDateNow()} 今日のニュース
           </p>
         </div>
         <div className="flex flex-col gap-4">

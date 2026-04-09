@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -71,6 +72,14 @@ function LoginForm() {
           <Button type="submit" className="w-full" disabled={loading}>
             {loading ? "ログイン中..." : "ログイン"}
           </Button>
+          <p className="pt-1 text-center text-sm text-muted-foreground">
+            はじめての方は{" "}
+            <Link href="/register" className="font-semibold text-primary underline-offset-4 hover:underline">
+              新規会員登録
+            </Link>
+            {" "}
+            へ
+          </p>
         </form>
       </CardContent>
     </Card>

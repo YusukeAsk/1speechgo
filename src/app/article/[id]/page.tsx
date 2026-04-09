@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { createClient } from "@/lib/supabase/server";
 import { isProSubscription, type Subscription } from "@/types/subscription";
@@ -25,6 +26,55 @@ const speechLabels = {
   speech_f2: "②共感・問い型",
   speech_f3: "③ミクロ→マクロ型",
 } as const;
+
+function splitSpeech(
+  content: string | null,
+  sectionTitles: readonly string[],
+): { title: string; text: string }[] {
+  const text = (content ?? "").trim();
+  if (!text) {
+    return sectionTitles.map((title) => ({ title, text: "" }));
+  }
+
+  // すでに【】見出しが入っている場合は、そのまま表示する（1セクション扱い）
+  if (text.includes("【") && text.includes("】")) {
+    return [{ title: "【本文】", text }];
+  }
+
+  // 改行区切りがある場合は、空行区切りを優先
+  const blocks = text
+    .split(/\n\s*\n+/)
+    .map((b) => b.trim())
+    .filter(Boolean);
+
+  const targetCount = sectionTitles.length;
+  const segments: string[] =
+    blocks.length >= targetCount
+      ? blocks.slice(0, targetCount)
+      : (() => {
+          // 句点で大まかに分割して、均等にまとめる
+          const sentences = text
+            .split("。")
+            .map((s) => s.trim())
+            .filter(Boolean)
+            .map((s) => `${s}。`);
+
+          if (sentences.length <= 1) return [text];
+
+          const per = Math.ceil(sentences.length / targetCount);
+          const out: string[] = [];
+          for (let i = 0; i < targetCount; i++) {
+            const chunk = sentences.slice(i * per, (i + 1) * per).join("");
+            if (chunk) out.push(chunk);
+          }
+          return out.length ? out : [text];
+        })();
+
+  return sectionTitles.map((title, idx) => ({
+    title,
+    text: segments[idx] ?? "",
+  }));
+}
 
 export default async function ArticleDetailPage({
   params,
@@ -70,6 +120,11 @@ export default async function ArticleDetailPage({
 
   return (
     <main className="mx-auto w-full max-w-3xl space-y-6 px-4 py-8 text-base">
+      <div className="flex items-center justify-between">
+        <Button asChild variant="outline">
+          <Link href="/">トップ画面に戻る</Link>
+        </Button>
+      </div>
       <Card>
         <CardHeader>
           <CardTitle>{article.title}</CardTitle>
@@ -119,9 +174,25 @@ export default async function ArticleDetailPage({
               </TabsList>
               {speeches.map((speech) => (
                 <TabsContent key={speech.key} value={speech.key} className="pt-4">
-                  <p className="whitespace-pre-wrap leading-relaxed">
-                    {speech.content}
-                  </p>
+                  <div className="space-y-4">
+                    {splitSpeech(
+                      speech.content,
+                      speech.key === "speech_f1"
+                        ? (["【ニュース紹介】", "【自分ごと化】", "【仕事への転用】"] as const)
+                        : speech.key === "speech_f2"
+                          ? (["【共感】", "【問い】", "【仮説】"] as const)
+                          : (["【ミクロ】", "【マクロ】", "【着地】"] as const),
+                    ).map((seg) => (
+                      <section key={seg.title}>
+                        <h3 className="mb-1 font-semibold text-foreground">
+                          {seg.title}
+                        </h3>
+                        <p className="whitespace-pre-wrap leading-relaxed">
+                          {seg.text}
+                        </p>
+                      </section>
+                    ))}
+                  </div>
                 </TabsContent>
               ))}
             </Tabs>
@@ -136,9 +207,25 @@ export default async function ArticleDetailPage({
             {speeches.map((speech) => (
               <section key={speech.key}>
                 <h3 className="mb-2 font-semibold">{speech.label}</h3>
-                <p className="whitespace-pre-wrap leading-relaxed">
-                  {speech.content}
-                </p>
+                <div className="space-y-4">
+                  {splitSpeech(
+                    speech.content,
+                    speech.key === "speech_f1"
+                      ? (["【ニュース紹介】", "【自分ごと化】", "【仕事への転用】"] as const)
+                      : speech.key === "speech_f2"
+                        ? (["【共感】", "【問い】", "【仮説】"] as const)
+                        : (["【ミクロ】", "【マクロ】", "【着地】"] as const),
+                  ).map((seg) => (
+                    <section key={seg.title}>
+                      <h4 className="mb-1 font-semibold text-foreground">
+                        {seg.title}
+                      </h4>
+                      <p className="whitespace-pre-wrap leading-relaxed">
+                        {seg.text}
+                      </p>
+                    </section>
+                  ))}
+                </div>
               </section>
             ))}
           </CardContent>
