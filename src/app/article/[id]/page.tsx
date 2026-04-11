@@ -10,6 +10,8 @@ import { isProSubscription, type Subscription } from "@/types/subscription";
 type ArticleDetail = {
   id: string;
   title: string;
+  published_at: string | null;
+  created_at: string | null;
   summary: string | null;
   background: string | null;
   supplement: string | null;
@@ -19,6 +21,21 @@ type ArticleDetail = {
   speech_f3: string | null;
   is_free: boolean;
 };
+
+function formatArticleDateHeader(
+  publishedAt: string | null | undefined,
+  createdAt: string | null | undefined,
+): string {
+  const raw = publishedAt ?? (createdAt ? createdAt.slice(0, 10) : null);
+  if (!raw) return "日付未設定";
+  const d = new Date(`${raw}T12:00:00`);
+  if (Number.isNaN(d.getTime())) return "日付未設定";
+  return new Intl.DateTimeFormat("ja-JP", {
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+  }).format(d);
+}
 
 const speechMeta = [
   {
@@ -109,7 +126,7 @@ export default async function ArticleDetailPage({
   const { data: article } = await supabase
     .from("articles")
     .select(
-      "id,title,summary,background,supplement,source_url,speech_f1,speech_f2,speech_f3,is_free",
+      "id,title,published_at,created_at,summary,background,supplement,source_url,speech_f1,speech_f2,speech_f3,is_free",
     )
     .eq("id", params.id)
     .maybeSingle<ArticleDetail>();
@@ -118,9 +135,15 @@ export default async function ArticleDetailPage({
     notFound();
   }
 
-  if (!isPro && !article.is_free) {
+  // 未ログインは無料記事のみ（RLS でも有料は返らないが二重にガード）
+  if (!user && !article.is_free) {
     notFound();
   }
+
+  const dateHeading = formatArticleDateHeader(
+    article.published_at,
+    article.created_at,
+  );
 
   const speeches = speechMeta.map((m) => ({
     ...m,
@@ -145,13 +168,27 @@ export default async function ArticleDetailPage({
         </div>
 
         <Card className={cardClass}>
-          <CardHeader className="border-b border-slate-100 pb-4">
+          <CardHeader className="space-y-3 border-b border-slate-100 pb-4">
+            <p
+              className="text-sm leading-relaxed"
+              style={{ color: mutedColor }}
+            >
+              {user
+                ? "スピーチ無料プランでは、掲載されているすべての記事をお読みいただけます。"
+                : "スピーチ無料プランでは、ログインいただくと掲載されているすべての記事をお読みいただけます。"}
+            </p>
             <CardTitle
               className="text-xl font-bold leading-snug md:text-2xl"
               style={{ color: headingColor }}
             >
-              {article.title}
+              {dateHeading}
             </CardTitle>
+            <p
+              className="text-base font-semibold leading-snug text-pretty md:text-lg"
+              style={{ color: headingColor }}
+            >
+              {article.title}
+            </p>
           </CardHeader>
           <CardContent
             className="space-y-6 pt-6 leading-relaxed"
