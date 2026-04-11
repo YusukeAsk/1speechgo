@@ -41,19 +41,19 @@ const speechMeta = [
   {
     key: "speech_f1" as const,
     tab: "①",
-    fullTitle: "王道3ステップ型（ニュース紹介、自分事、仕事への転用）",
+    fullTitle: "パターン1（フレームワーク名は本文先頭の見出しを参照）",
     segmentCount: 3,
   },
   {
     key: "speech_f2" as const,
     tab: "②",
-    fullTitle: "共感・問い型（共感、問い、仮説）",
+    fullTitle: "パターン2（フレームワーク名は本文先頭の見出しを参照）",
     segmentCount: 3,
   },
   {
     key: "speech_f3" as const,
     tab: "③",
-    fullTitle: "ミクロ→マクロ型（ミクロ、マクロ、着地）",
+    fullTitle: "パターン3（フレームワーク名は本文先頭の見出しを参照）",
     segmentCount: 3,
   },
 ];
