@@ -1,10 +1,22 @@
 // deno-lint-ignore-file no-explicit-any
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { XMLParser } from "https://esm.sh/fast-xml-parser@4.5.0";
+
+/** Yahoo!ニュース トピックス（経済）RSS */
+const YAHOO_BUSINESS_RSS_URL =
+  "https://news.yahoo.co.jp/rss/topics/business.xml";
+
+/** 1 回のバッチで新規投入する件数 */
+const RSS_FETCH_LIMIT = 3;
+/** RSS 内を走査する最大件数（重複スキップ時に次の候補を取るため多めに） */
+const RSS_SCAN_MAX = 50;
 
 type NewsArticle = {
   title: string;
   url: string;
   category: string;
+  /** RSS の pubDate を YYYY-MM-DD にしたもの（なければ undefined） */
+  publishedDay?: string;
 };
 
 function isJapaneseMediaUrl(url: string): boolean {
@@ -18,51 +30,134 @@ function isJapaneseMediaUrl(url: string): boolean {
   }
 }
 
-async function fetchNewsFromEndpoint(
-  endpoint: string,
-  newsApiKey: string,
-): Promise<NewsArticle[]> {
-  const response = await fetch(endpoint, {
-    headers: { "X-Api-Key": newsApiKey },
+function rssItemsToArray(channel: any): any[] {
+  const raw = channel?.item;
+  if (raw == null) return [];
+  return Array.isArray(raw) ? raw : [raw];
+}
+
+function pubDateToDay(pubDate: unknown): string | undefined {
+  if (typeof pubDate !== "string" || !pubDate.trim()) return undefined;
+  const t = Date.parse(pubDate);
+  if (Number.isNaN(t)) return undefined;
+  return new Date(t).toISOString().slice(0, 10);
+}
+
+/** クエリ文字列等を除き、同一記事とみなすキー（Yahoo の ?source=rss などを無視） */
+function normalizeSourceUrl(url: string): string {
+  try {
+    const u = new URL(url);
+    u.hash = "";
+    u.search = "";
+    return u.href;
+  } catch {
+    return url.trim();
+  }
+}
+
+type ExistingSourceUrls = Set<string>;
+
+async function loadExistingSourceUrls(
+  supabase: ReturnType<typeof createClient>,
+): Promise<ExistingSourceUrls> {
+  const urls = new Set<string>();
+  const pageSize = 1000;
+
+  for (let from = 0; ; from += pageSize) {
+    const { data, error } = await supabase
+      .from("articles")
+      .select("source_url")
+      .range(from, from + pageSize - 1);
+
+    if (error) {
+      throw new Error(`Failed to load existing articles: ${error.message}`);
+    }
+    if (!data?.length) break;
+
+    for (const row of data) {
+      if (row.source_url) urls.add(normalizeSourceUrl(String(row.source_url)));
+    }
+
+    if (data.length < pageSize) break;
+  }
+
+  return urls;
+}
+
+function isAlreadyStored(item: NewsArticle, urls: ExistingSourceUrls): boolean {
+  return urls.has(normalizeSourceUrl(item.url));
+}
+
+/** RSS から有効な候補を順序維持で列挙（同一 URL は先頭のみ） */
+function parseRssCandidates(xml: string): NewsArticle[] {
+  const parser = new XMLParser({ ignoreAttributes: true });
+  const doc = parser.parse(xml);
+  const channel = doc?.rss?.channel;
+  const items = rssItemsToArray(channel);
+
+  const seenUrl = new Set<string>();
+  const mapped: NewsArticle[] = [];
+
+  for (const item of items) {
+    if (mapped.length >= RSS_SCAN_MAX) break;
+
+    const title = typeof item?.title === "string" ? item.title.trim() : "";
+    const url = typeof item?.link === "string" ? item.link.trim() : "";
+    if (!title || !url || !isJapaneseMediaUrl(url)) continue;
+
+    const urlKey = normalizeSourceUrl(url);
+    if (seenUrl.has(urlKey)) continue;
+    seenUrl.add(urlKey);
+
+    mapped.push({
+      title,
+      url,
+      category: "ビジネス",
+      publishedDay: pubDateToDay(item?.pubDate),
+    });
+  }
+
+  return mapped;
+}
+
+async function fetchRssXml(rssUrl: string): Promise<string> {
+  const response = await fetch(rssUrl, {
+    headers: {
+      "User-Agent": "SpeechGoBatch/1.0 (RSS; +https://news.yahoo.co.jp/)",
+    },
   });
 
   if (!response.ok) {
-    throw new Error(`News API failed: ${response.status} (${endpoint})`);
+    throw new Error(`Yahoo News RSS failed: ${response.status} (${rssUrl})`);
   }
 
-  const payload = await response.json();
-  const raw = (payload.articles ?? [])
-    .map((item: any) => ({
-      title: item.title ?? "無題",
-      url: item.url ?? "",
-      category: "ビジネス",
-    }))
-    .filter((a: NewsArticle) => a.url && isJapaneseMediaUrl(a.url));
-
-  return raw.slice(0, 1);
+  return await response.text();
 }
 
-async function fetchBusinessNews(): Promise<NewsArticle[]> {
-  const newsApiKey = Deno.env.get("NEWS_API_KEY");
-  if (!newsApiKey) {
-    throw new Error("NEWS_API_KEY is missing");
+/**
+ * DB に未登録の記事を RSS 順で最大 RSS_FETCH_LIMIT 件選ぶ。
+ * source_url をクエリなしで正規化したキーが既存と一致するものはスキップする。
+ */
+async function fetchNewBusinessNews(
+  supabase: ReturnType<typeof createClient>,
+): Promise<{ picked: NewsArticle[]; candidateCount: number }> {
+  const rssUrl = Deno.env.get("YAHOO_NEWS_RSS_URL") ?? YAHOO_BUSINESS_RSS_URL;
+  const xml = await fetchRssXml(rssUrl);
+  const candidates = parseRssCandidates(xml);
+
+  const existingUrls = await loadExistingSourceUrls(supabase);
+  const picked: NewsArticle[] = [];
+
+  for (const item of candidates) {
+    if (isAlreadyStored(item, existingUrls)) continue;
+
+    picked.push(item);
+    existingUrls.add(normalizeSourceUrl(item.url));
+
+    if (picked.length >= RSS_FETCH_LIMIT) break;
   }
 
-  const endpoints = [
-    // NewsAPI の top-headlines は country + category が安定
-    "https://newsapi.org/v2/top-headlines?country=jp&category=business&pageSize=10",
-    // 0件時フォールバック（日本語）
-    "https://newsapi.org/v2/everything?q=business%20OR%20economy&language=ja&sortBy=publishedAt&pageSize=10",
-  ];
-
-  for (const endpoint of endpoints) {
-    const articles = await fetchNewsFromEndpoint(endpoint, newsApiKey);
-    if (articles.length > 0) {
-      return articles;
-    }
-  }
-
-  return [];
+  return { picked, candidateCount: candidates.length };
 }
 
 async function generateByClaude(title: string) {
@@ -143,13 +238,15 @@ Deno.serve(async () => {
     }
 
     const supabase = createClient(supabaseUrl, serviceRoleKey);
-    const news = await fetchBusinessNews();
+    const { picked: news, candidateCount } = await fetchNewBusinessNews(supabase);
     if (news.length === 0) {
+      const reason = candidateCount === 0 ? "news_empty" : "all_duplicates";
       return new Response(
         JSON.stringify({
           ok: true,
           inserted: 0,
-          reason: "news_empty",
+          reason,
+          candidatesInRss: candidateCount,
         }),
         {
           headers: { "content-type": "application/json" },
@@ -170,7 +267,8 @@ Deno.serve(async () => {
           title: item.title,
           source_url: item.url,
           category: item.category,
-          published_at: new Date().toISOString().slice(0, 10),
+          published_at:
+            item.publishedDay ?? new Date().toISOString().slice(0, 10),
           is_free: isFree,
           summary: generated.summary,
           background: generated.background,
@@ -196,10 +294,19 @@ Deno.serve(async () => {
       }
     }
 
-    return new Response(JSON.stringify({ ok: true, inserted, fetched: news.length, articleErrors }), {
-      headers: { "content-type": "application/json" },
-      status: 200,
-    });
+    return new Response(
+      JSON.stringify({
+        ok: true,
+        inserted,
+        fetched: news.length,
+        candidatesInRss: candidateCount,
+        articleErrors,
+      }),
+      {
+        headers: { "content-type": "application/json" },
+        status: 200,
+      },
+    );
   } catch (error) {
     console.error("batch-articles error:", error);
     return new Response(JSON.stringify({ ok: false, error: String(error) }), {

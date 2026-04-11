@@ -1,31 +1,47 @@
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Lock, ChevronRight } from "lucide-react";
+import { Lock } from "lucide-react";
 import Link from "next/link";
 
 export interface Article {
   id: number | string;
-  number: number;
-  category: string;
-  categoryColor: string;
   title: string;
-  summary: string;
-  sourceName: string;
-  sourceUrl: string;
+  /** 表示用の日付（例: 2026年4月11日） */
+  dateLabel: string;
   isPremium: boolean;
 }
 
 interface ArticleCardProps {
   article: Article;
-  isLoggedIn?: boolean;
+  /** 有料記事を解除表示できるか（有料プラン想定） */
+  canAccessPremium?: boolean;
 }
 
-export function ArticleCard({ article, isLoggedIn = false }: ArticleCardProps) {
-  const locked = article.isPremium && !isLoggedIn;
+export function ArticleCard({
+  article,
+  canAccessPremium = false,
+}: ArticleCardProps) {
+  const locked = article.isPremium && !canAccessPremium;
+
+  const inner = (
+    <div className="pb-4 pl-5 pr-4 pt-4">
+      <p
+        className="mb-2 text-xs font-semibold tabular-nums"
+        style={{ color: "#64748B" }}
+      >
+        {article.dateLabel}
+      </p>
+      <h2
+        className="text-[15px] font-bold leading-snug text-pretty"
+        style={{ color: locked ? "#94A3B8" : "#0F2540" }}
+      >
+        {article.title}
+      </h2>
+    </div>
+  );
 
   return (
     <div
-      className="relative overflow-hidden rounded-2xl"
+      className="relative overflow-hidden rounded-2xl transition-shadow hover:shadow-md"
       style={{
         backgroundColor: "#fff",
         border: "1px solid #E2E8F0",
@@ -34,56 +50,24 @@ export function ArticleCard({ article, isLoggedIn = false }: ArticleCardProps) {
     >
       <div
         className="absolute bottom-0 left-0 top-0 w-1 rounded-l-2xl"
-        style={{ backgroundColor: article.categoryColor }}
+        style={{ backgroundColor: "#3B82F6" }}
       />
 
-      <div className="pb-4 pl-5 pr-4 pt-4">
-        <div className="mb-3 flex items-center gap-2">
-          <span
-            className="tabular-nums text-2xl font-black leading-none"
-            style={{ color: "#CBD5E1", fontVariantNumeric: "tabular-nums" }}
-          >
-            {String(article.number).padStart(2, "0")}
-          </span>
-          <Badge
-            className="rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white"
-            style={{ backgroundColor: article.categoryColor }}
-          >
-            {article.category}
-          </Badge>
-        </div>
-
-        <h2
-          className="mb-2 text-[15px] font-bold leading-snug text-pretty"
-          style={{ color: locked ? "#94A3B8" : "#0F2540" }}
-        >
-          {article.title}
-        </h2>
-
-        {!locked && (
-          <p className="mb-3 line-clamp-2 text-sm leading-relaxed" style={{ color: "#64748B" }}>
-            {article.summary}
-          </p>
-        )}
-
-        {!locked && (
-          <div className="flex justify-end">
-            <Link
-              href={`/article/${article.id}`}
-              className="flex items-center gap-1 text-xs font-semibold"
-              style={{ color: "#3B82F6" }}
-            >
-              スピーチを読む
-              <ChevronRight className="h-3.5 w-3.5" />
-            </Link>
-          </div>
-        )}
-      </div>
+      {!locked ? (
+        <Link href={`/article/${article.id}`} className="block outline-none ring-offset-2 focus-visible:ring-2 focus-visible:ring-[#3B82F6]">
+          {inner}
+        </Link>
+      ) : (
+        inner
+      )}
 
       {locked && (
         <div
           className="absolute inset-0 flex flex-col items-center justify-center gap-3 rounded-2xl"
-          style={{ backgroundColor: "rgba(255,255,255,0.90)", backdropFilter: "blur(4px)" }}
+          style={{
+            backgroundColor: "rgba(255,255,255,0.90)",
+            backdropFilter: "blur(4px)",
+          }}
         >
           <div
             className="flex h-10 w-10 items-center justify-center rounded-full"

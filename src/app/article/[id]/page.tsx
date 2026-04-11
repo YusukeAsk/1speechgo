@@ -17,42 +17,52 @@ type ArticleDetail = {
   speech_f1: string | null;
   speech_f2: string | null;
   speech_f3: string | null;
-  deeper_question: string | null;
   is_free: boolean;
 };
 
-const speechLabels = {
-  speech_f1: "①王道3ステップ型",
-  speech_f2: "②共感・問い型",
-  speech_f3: "③ミクロ→マクロ型",
-} as const;
+const speechMeta = [
+  {
+    key: "speech_f1" as const,
+    tab: "①",
+    fullTitle: "王道3ステップ型（ニュース紹介、自分事、仕事への転用）",
+    segmentCount: 3,
+  },
+  {
+    key: "speech_f2" as const,
+    tab: "②",
+    fullTitle: "共感・問い型（共感、問い、仮説）",
+    segmentCount: 3,
+  },
+  {
+    key: "speech_f3" as const,
+    tab: "③",
+    fullTitle: "ミクロ→マクロ型（ミクロ、マクロ、着地）",
+    segmentCount: 3,
+  },
+];
 
-function splitSpeech(
+function splitSpeechParagraphs(
   content: string | null,
-  sectionTitles: readonly string[],
-): { title: string; text: string }[] {
+  targetCount: number,
+): string[] {
   const text = (content ?? "").trim();
   if (!text) {
-    return sectionTitles.map((title) => ({ title, text: "" }));
+    return Array.from({ length: targetCount }, () => "");
   }
 
-  // すでに【】見出しが入っている場合は、そのまま表示する（1セクション扱い）
   if (text.includes("【") && text.includes("】")) {
-    return [{ title: "【本文】", text }];
+    return [text];
   }
 
-  // 改行区切りがある場合は、空行区切りを優先
   const blocks = text
     .split(/\n\s*\n+/)
     .map((b) => b.trim())
     .filter(Boolean);
 
-  const targetCount = sectionTitles.length;
   const segments: string[] =
     blocks.length >= targetCount
       ? blocks.slice(0, targetCount)
       : (() => {
-          // 句点で大まかに分割して、均等にまとめる
           const sentences = text
             .split("。")
             .map((s) => s.trim())
@@ -70,12 +80,12 @@ function splitSpeech(
           return out.length ? out : [text];
         })();
 
-  return sectionTitles.map((title, idx) => ({
-    title,
-    text: segments[idx] ?? "",
-  }));
+  return Array.from({ length: targetCount }, (_, idx) => segments[idx] ?? "");
 }
 
+const pageBg = "#F1F5F9";
+const headingColor = "#0F2540";
+const mutedColor = "#64748B";
 export default async function ArticleDetailPage({
   params,
 }: {
@@ -99,7 +109,7 @@ export default async function ArticleDetailPage({
   const { data: article } = await supabase
     .from("articles")
     .select(
-      "id,title,summary,background,supplement,source_url,speech_f1,speech_f2,speech_f3,deeper_question,is_free",
+      "id,title,summary,background,supplement,source_url,speech_f1,speech_f2,speech_f3,is_free",
     )
     .eq("id", params.id)
     .maybeSingle<ArticleDetail>();
@@ -112,137 +122,203 @@ export default async function ArticleDetailPage({
     notFound();
   }
 
-  const speeches = [
-    { key: "speech_f1", label: speechLabels.speech_f1, content: article.speech_f1 },
-    { key: "speech_f2", label: speechLabels.speech_f2, content: article.speech_f2 },
-    { key: "speech_f3", label: speechLabels.speech_f3, content: article.speech_f3 },
-  ] as const;
+  const speeches = speechMeta.map((m) => ({
+    ...m,
+    content: article[m.key],
+  }));
+
+  const cardClass =
+    "rounded-2xl border border-[#E2E8F0] bg-white shadow-[0_2px_12px_rgba(15,37,64,0.07)]";
 
   return (
-    <main className="mx-auto w-full max-w-3xl space-y-6 px-4 py-8 text-base">
-      <div className="flex items-center justify-between">
-        <Button asChild variant="outline">
-          <Link href="/">トップ画面に戻る</Link>
-        </Button>
-      </div>
-      <Card>
-        <CardHeader>
-          <CardTitle>{article.title}</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-5 leading-relaxed text-muted-foreground">
-          {article.source_url ? (
-            <section className="text-sm">
-              <h2 className="mb-1 font-semibold text-foreground">ソースURL</h2>
-              <Link
-                href={article.source_url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="break-all text-primary underline-offset-4 hover:underline"
-              >
-                {article.source_url}
-              </Link>
-            </section>
-          ) : null}
-          <section>
-            <h2 className="mb-1 font-semibold text-foreground">要約</h2>
-            <p className="whitespace-pre-wrap">{article.summary}</p>
-          </section>
-          <section>
-            <h2 className="mb-1 font-semibold text-foreground">背景・用語解説</h2>
-            <p className="whitespace-pre-wrap">{article.background}</p>
-          </section>
-          <section>
-            <h2 className="mb-1 font-semibold text-foreground">補足情報</h2>
-            <p className="whitespace-pre-wrap">{article.supplement}</p>
-          </section>
-        </CardContent>
-      </Card>
+    <div className="min-h-screen pb-10" style={{ backgroundColor: pageBg }}>
+      <main className="mx-auto w-full max-w-3xl space-y-6 px-4 py-8 text-base">
+        <div className="flex items-center justify-between">
+          <Button
+            asChild
+            variant="outline"
+            className="rounded-full border-[#E2E8F0] bg-white font-semibold shadow-sm hover:bg-slate-50"
+            style={{ color: headingColor }}
+          >
+            <Link href="/">トップ画面に戻る</Link>
+          </Button>
+        </div>
 
-      {isPro ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>スピーチ（有料プラン）</CardTitle>
+        <Card className={cardClass}>
+          <CardHeader className="border-b border-slate-100 pb-4">
+            <CardTitle
+              className="text-xl font-bold leading-snug md:text-2xl"
+              style={{ color: headingColor }}
+            >
+              {article.title}
+            </CardTitle>
           </CardHeader>
-          <CardContent>
-            <Tabs defaultValue="speech_f1">
-              <TabsList className="grid w-full grid-cols-3">
-                {speeches.map((speech) => (
-                  <TabsTrigger key={speech.key} value={speech.key}>
-                    {speech.label}
-                  </TabsTrigger>
-                ))}
-              </TabsList>
-              {speeches.map((speech) => (
-                <TabsContent key={speech.key} value={speech.key} className="pt-4">
-                  <div className="space-y-4">
-                    {splitSpeech(
-                      speech.content,
-                      speech.key === "speech_f1"
-                        ? (["【ニュース紹介】", "【自分ごと化】", "【仕事への転用】"] as const)
-                        : speech.key === "speech_f2"
-                          ? (["【共感】", "【問い】", "【仮説】"] as const)
-                          : (["【ミクロ】", "【マクロ】", "【着地】"] as const),
-                    ).map((seg) => (
-                      <section key={seg.title}>
-                        <h3 className="mb-1 font-semibold text-foreground">
-                          {seg.title}
-                        </h3>
-                        <p className="whitespace-pre-wrap leading-relaxed">
-                          {seg.text}
-                        </p>
-                      </section>
-                    ))}
-                  </div>
-                </TabsContent>
-              ))}
-            </Tabs>
-          </CardContent>
-        </Card>
-      ) : (
-        <Card>
-          <CardHeader>
-            <CardTitle>スピーチ（無料プラン）</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-5">
-            {speeches.map((speech) => (
-              <section key={speech.key}>
-                <h3 className="mb-2 font-semibold">{speech.label}</h3>
-                <div className="space-y-4">
-                  {splitSpeech(
-                    speech.content,
-                    speech.key === "speech_f1"
-                      ? (["【ニュース紹介】", "【自分ごと化】", "【仕事への転用】"] as const)
-                      : speech.key === "speech_f2"
-                        ? (["【共感】", "【問い】", "【仮説】"] as const)
-                        : (["【ミクロ】", "【マクロ】", "【着地】"] as const),
-                  ).map((seg) => (
-                    <section key={seg.title}>
-                      <h4 className="mb-1 font-semibold text-foreground">
-                        {seg.title}
-                      </h4>
-                      <p className="whitespace-pre-wrap leading-relaxed">
-                        {seg.text}
-                      </p>
-                    </section>
-                  ))}
-                </div>
+          <CardContent
+            className="space-y-6 pt-6 leading-relaxed"
+            style={{ color: mutedColor }}
+          >
+            {article.source_url ? (
+              <section className="text-sm">
+                <h2
+                  className="mb-2 text-sm font-bold"
+                  style={{ color: headingColor }}
+                >
+                  ソースURL
+                </h2>
+                <Link
+                  href={article.source_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="break-all font-medium text-[#2563EB] underline-offset-4 hover:underline"
+                >
+                  {article.source_url}
+                </Link>
               </section>
-            ))}
+            ) : null}
+            <section>
+              <h2
+                className="mb-2 text-sm font-bold"
+                style={{ color: headingColor }}
+              >
+                要約
+              </h2>
+              <p className="whitespace-pre-wrap text-[15px] leading-relaxed">
+                {article.summary}
+              </p>
+            </section>
+            <section>
+              <h2
+                className="mb-2 text-sm font-bold"
+                style={{ color: headingColor }}
+              >
+                背景・用語解説
+              </h2>
+              <p className="whitespace-pre-wrap text-[15px] leading-relaxed">
+                {article.background}
+              </p>
+            </section>
+            <section>
+              <h2
+                className="mb-2 text-sm font-bold"
+                style={{ color: headingColor }}
+              >
+                補足情報
+              </h2>
+              <p className="whitespace-pre-wrap text-[15px] leading-relaxed">
+                {article.supplement}
+              </p>
+            </section>
           </CardContent>
         </Card>
-      )}
 
-      <Card>
-        <CardHeader>
-          <CardTitle>一歩踏み込む問い</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <p className="whitespace-pre-wrap leading-relaxed">
-            {article.deeper_question}
-          </p>
-        </CardContent>
-      </Card>
-    </main>
+        {isPro ? (
+          <Card className={cardClass}>
+            <CardHeader className="border-b border-slate-100 pb-4">
+              <CardTitle
+                className="text-lg font-bold"
+                style={{ color: headingColor }}
+              >
+                スピーチ
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="pt-6">
+              <Tabs defaultValue="speech_f1">
+                <TabsList
+                  className="grid h-11 w-full grid-cols-3 gap-1 rounded-xl p-1"
+                  style={{ backgroundColor: "#E2E8F0" }}
+                >
+                  {speeches.map((speech) => (
+                    <TabsTrigger
+                      key={speech.key}
+                      value={speech.key}
+                      title={speech.fullTitle}
+                      className="rounded-lg text-base font-bold data-[state=active]:bg-white data-[state=active]:text-[#0F2540] data-[state=active]:shadow-sm"
+                      style={{ color: headingColor }}
+                    >
+                      {speech.tab}
+                    </TabsTrigger>
+                  ))}
+                </TabsList>
+                {speeches.map((speech) => (
+                  <TabsContent key={speech.key} value={speech.key} className="pt-6">
+                    <h3
+                      className="mb-4 text-base font-bold leading-snug"
+                      style={{ color: headingColor }}
+                    >
+                      {speech.fullTitle}
+                    </h3>
+                    <div className="space-y-4">
+                      {splitSpeechParagraphs(
+                        speech.content,
+                        speech.segmentCount,
+                      )
+                        .filter((para) => para.trim())
+                        .map((para, i) => (
+                          <p
+                            key={i}
+                            className="whitespace-pre-wrap text-[15px] leading-relaxed"
+                            style={{ color: mutedColor }}
+                          >
+                            {para}
+                          </p>
+                        ))}
+                    </div>
+                  </TabsContent>
+                ))}
+              </Tabs>
+            </CardContent>
+          </Card>
+        ) : (
+          <Card className={cardClass}>
+            <CardHeader className="border-b border-slate-100 pb-4">
+              <CardTitle
+                className="text-lg font-bold"
+                style={{ color: headingColor }}
+              >
+                スピーチ
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-8 pt-6">
+              {speeches.map((speech) => (
+                <section key={speech.key}>
+                  <h3
+                    className="mb-4 text-base font-bold leading-snug"
+                    style={{ color: headingColor }}
+                  >
+                    {speech.fullTitle}
+                  </h3>
+                  <div className="space-y-4">
+                    {splitSpeechParagraphs(
+                      speech.content,
+                      speech.segmentCount,
+                    )
+                      .filter((para) => para.trim())
+                      .map((para, i) => (
+                        <p
+                          key={i}
+                          className="whitespace-pre-wrap text-[15px] leading-relaxed"
+                          style={{ color: mutedColor }}
+                        >
+                          {para}
+                        </p>
+                      ))}
+                  </div>
+                </section>
+              ))}
+            </CardContent>
+          </Card>
+        )}
+
+        <div className="flex justify-center pt-2">
+          <Button
+            asChild
+            className="rounded-full px-8 font-bold text-white shadow-md"
+            style={{ backgroundColor: "#3B82F6", border: "none" }}
+          >
+            <Link href="/">トップページに戻る</Link>
+          </Button>
+        </div>
+      </main>
+    </div>
   );
 }
-

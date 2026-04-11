@@ -21,41 +21,36 @@ function formatJapaneseDateNow(): string {
   return `${y}年${m}月${d}日（${w}）`;
 }
 
+function formatArticleDate(publishedAt: string | null | undefined): string {
+  if (!publishedAt) return "";
+  const d = new Date(`${publishedAt}T12:00:00`);
+  if (Number.isNaN(d.getTime())) return "";
+  return new Intl.DateTimeFormat("ja-JP", {
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+  }).format(d);
+}
+
 const articles: Article[] = [
   {
     id: 1,
-    number: 1,
-    category: "経済",
-    categoryColor: "#3B82F6",
     title: "日銀、追加利上げを検討──円高進行で輸出企業に影響も",
-    summary:
-      "日本銀行が今月の金融政策決定会合で追加利上げを検討していることが明らかになった。円高の進行により輸出企業の業績への影響が懸念されている。",
-    sourceName: "日本経済新聞",
-    sourceUrl: "https://nikkei.com",
+    dateLabel: "2026年4月10日",
     isPremium: false,
   },
   {
     id: 2,
-    number: 2,
-    category: "テック",
-    categoryColor: "#10B981",
-    title: "OpenAI、新モデル「GPT-5」を正式発表──業務効率化ツールへの統合が加速",
-    summary:
-      "OpenAIは最新AIモデル「GPT-5」を正式に発表した。前モデルより推論精度が大幅に向上しており、各社業務効率化ツールへの統合が急速に進んでいる。",
-    sourceName: "TechCrunch Japan",
-    sourceUrl: "https://jp.techcrunch.com",
+    title:
+      "OpenAI、新モデル「GPT-5」を正式発表──業務効率化ツールへの統合が加速",
+    dateLabel: "2026年4月10日",
     isPremium: true,
   },
   {
     id: 3,
-    number: 3,
-    category: "経営",
-    categoryColor: "#F59E0B",
-    title: "トヨタ、2030年に向けた新中期経営計画を発表──EV比率50%目標",
-    summary:
-      "トヨタ自動車は2030年を目標とした新たな中期経営計画を発表。電気自動車の販売比率を50%まで高める目標を掲げ、次世代モビリティへの転換を加速する方針だ。",
-    sourceName: "Reuters Japan",
-    sourceUrl: "https://jp.reuters.com",
+    title:
+      "トヨタ、2030年に向けた新中期経営計画を発表──EV比率50%目標",
+    dateLabel: "2026年4月9日",
     isPremium: true,
   },
 ];
@@ -67,26 +62,14 @@ type DbArticle = {
   summary: string | null;
   source_url: string | null;
   is_free: boolean;
+  published_at: string | null;
 };
 
-function toViewArticle(dbArticle: DbArticle, index: number): Article {
-  const category = dbArticle.category ?? "ビジネス";
-  const colorMap: Record<string, string> = {
-    経済: "#3B82F6",
-    テック: "#10B981",
-    経営: "#F59E0B",
-    ビジネス: "#3B82F6",
-  };
-
+function toViewArticle(dbArticle: DbArticle): Article {
   return {
     id: dbArticle.id,
-    number: index + 1,
-    category,
-    categoryColor: colorMap[category] ?? "#3B82F6",
     title: dbArticle.title,
-    summary: dbArticle.summary ?? "",
-    sourceName: "ニュースソース",
-    sourceUrl: dbArticle.source_url ?? "#",
+    dateLabel: formatArticleDate(dbArticle.published_at) || "日付未設定",
     isPremium: !dbArticle.is_free,
   };
 }
@@ -111,17 +94,15 @@ export default async function HomePage() {
 
   const baseQuery = supabase
     .from("articles")
-    .select("id,title,category,summary,source_url,is_free")
+    .select("id,title,category,summary,source_url,is_free,published_at")
     .order("published_at", { ascending: false })
     .order("created_at", { ascending: false });
 
-  const query = isPro
-    ? baseQuery.limit(3)
-    : baseQuery.eq("is_free", true).limit(5);
+  const query = isLoggedIn ? baseQuery : baseQuery.limit(3);
   const { data } = await query;
   const displayArticles =
     data && data.length > 0
-      ? data.map((article, index) => toViewArticle(article as DbArticle, index))
+      ? data.map((article) => toViewArticle(article as DbArticle))
       : articles;
 
   return (
@@ -144,7 +125,7 @@ export default async function HomePage() {
             <ArticleCard
               key={article.id}
               article={article}
-              isLoggedIn={isPro}
+              canAccessPremium={isPro}
             />
           ))}
         </div>
