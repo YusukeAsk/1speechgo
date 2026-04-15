@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { PersonalizedSpeechSection } from "@/components/personalized-speech-section";
 import { createClient } from "@/lib/supabase/server";
 import { isProSubscription, type Subscription } from "@/types/subscription";
 
@@ -41,19 +42,19 @@ const speechMeta = [
   {
     key: "speech_f1" as const,
     tab: "①",
-    fullTitle: "パターン1（フレームワーク名は本文先頭の見出しを参照）",
+    fullTitle: "パターン①：王道3ステップ型",
     segmentCount: 3,
   },
   {
     key: "speech_f2" as const,
     tab: "②",
-    fullTitle: "パターン2（フレームワーク名は本文先頭の見出しを参照）",
+    fullTitle: "パターン②：共感・問い型",
     segmentCount: 3,
   },
   {
     key: "speech_f3" as const,
     tab: "③",
-    fullTitle: "パターン3（フレームワーク名は本文先頭の見出しを参照）",
+    fullTitle: "パターン③：ミクロ→マクロ型",
     segmentCount: 3,
   },
 ];
@@ -114,13 +115,25 @@ export default async function ArticleDetailPage({
   } = await supabase.auth.getUser();
 
   let isPro = false;
+  let hasProfile = false;
   if (user) {
-    const { data: subscription } = await supabase
-      .from("subscriptions")
-      .select("plan,status")
-      .eq("user_id", user.id)
-      .maybeSingle<Subscription>();
+    const [{ data: subscription }, { data: profile }] = await Promise.all([
+      supabase
+        .from("subscriptions")
+        .select("plan,status")
+        .eq("user_id", user.id)
+        .maybeSingle<Subscription>(),
+      supabase
+        .from("user_profiles")
+        .select("industry,job_type,age,speech_style")
+        .eq("user_id", user.id)
+        .maybeSingle(),
+    ]);
     isPro = isProSubscription(subscription ?? null);
+    hasProfile = Boolean(
+      profile &&
+        (profile.industry || profile.job_type || profile.age || profile.speech_style),
+    );
   }
 
   const { data: article } = await supabase
@@ -344,6 +357,13 @@ export default async function ArticleDetailPage({
               ))}
             </CardContent>
           </Card>
+        )}
+
+        {isPro && (
+          <PersonalizedSpeechSection
+            articleId={article.id}
+            hasProfile={hasProfile}
+          />
         )}
 
         <div className="flex justify-center pt-2">

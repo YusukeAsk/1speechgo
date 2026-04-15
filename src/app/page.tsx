@@ -1,8 +1,11 @@
 import { Header } from "@/components/header";
 import { ArticleCard, type Article } from "@/components/article-card";
 import { CtaBanner } from "@/components/cta-banner";
+import { Pagination } from "@/components/pagination";
 import { createClient } from "@/lib/supabase/server";
 import { isProSubscription, type Subscription } from "@/types/subscription";
+
+const PAGE_SIZE = 20;
 
 function formatJapaneseDateNow(): string {
   const parts = new Intl.DateTimeFormat("ja-JP", {
@@ -74,7 +77,11 @@ function toViewArticle(dbArticle: DbArticle): Article {
   };
 }
 
-export default async function HomePage() {
+export default async function HomePage({
+  searchParams,
+}: {
+  searchParams: { page?: string };
+}) {
   const supabase = createClient();
   const {
     data: { user },
@@ -92,18 +99,40 @@ export default async function HomePage() {
     isPro = isProSubscription(subscription ?? null);
   }
 
-  const baseQuery = supabase
-    .from("articles")
-    .select("id,title,category,summary,source_url,is_free,published_at")
-    .order("published_at", { ascending: false })
-    .order("created_at", { ascending: false });
+  const currentPage = Math.max(1, parseInt(searchParams.page ?? "1", 10));
+  const offset = (currentPage - 1) * PAGE_SIZE;
 
-  const query = isLoggedIn ? baseQuery : baseQuery.limit(3);
-  const { data } = await query;
-  const displayArticles =
-    data && data.length > 0
-      ? data.map((article) => toViewArticle(article as DbArticle))
-      : articles;
+  let displayArticles: Article[] = articles;
+  let totalPages = 1;
+
+  if (isLoggedIn) {
+    const { count } = await supabase
+      .from("articles")
+      .select("*", { count: "exact", head: true });
+    totalPages = Math.ceil((count ?? 0) / PAGE_SIZE);
+
+    const { data } = await supabase
+      .from("articles")
+      .select("id,title,category,summary,source_url,is_free,published_at")
+      .order("published_at", { ascending: false })
+      .order("created_at", { ascending: false })
+      .range(offset, offset + PAGE_SIZE - 1);
+
+    if (data && data.length > 0) {
+      displayArticles = data.map((article) => toViewArticle(article as DbArticle));
+    }
+  } else {
+    const { data } = await supabase
+      .from("articles")
+      .select("id,title,category,summary,source_url,is_free,published_at")
+      .order("published_at", { ascending: false })
+      .order("created_at", { ascending: false })
+      .limit(3);
+
+    if (data && data.length > 0) {
+      displayArticles = data.map((article) => toViewArticle(article as DbArticle));
+    }
+  }
 
   return (
     <div className="min-h-screen" style={{ backgroundColor: "#F1F5F9" }}>
@@ -129,6 +158,9 @@ export default async function HomePage() {
             />
           ))}
         </div>
+        {isLoggedIn && (
+          <Pagination currentPage={currentPage} totalPages={totalPages} />
+        )}
         {!isPro && (
           <div className="mt-6">
             <CtaBanner />
